@@ -24,6 +24,10 @@ six games compared with what was expected, and missing players. It gives a proba
 **NFL, NBA and NHL** use a time-weighted ridge regression on points scored and allowed, with home
 advantage, rest days and, in the NFL, the quarterback.
 
+**Betting markets** (corners, cards, halves, handicaps, totals) are in `predictor/markets.py`. `markets_test.py` checks
+them on 6,000 games and also simulates betting at real odds. Result: betting where the model sees value **loses money**
+(about 20% of stakes at average odds). The site says so; don't use it as a betting system.
+
 **Finished games** show the score and whether the prediction was right. A prediction saved before kickoff is
 used when there is one; otherwise it is recalculated from earlier games only, and labeled that way.
 

@@ -9,9 +9,9 @@ import pandas as pd
 from math import erf, sqrt
 
 CFG = {
-    "nfl": dict(half_life=180, l2=6.0, l2_qb=15.0, window=900, sigma=13.0),
-    "nba": dict(half_life=75, l2=4.0, l2_qb=1e9, window=500, sigma=12.8),
-    "nhl": dict(half_life=180, l2=30.0, l2_qb=1e9, window=700, sigma=2.3),
+    "nfl": dict(half_life=180, l2=6.0, l2_qb=15.0, window=900, sigma=13.0, total_sd=13.3),
+    "nba": dict(half_life=75, l2=4.0, l2_qb=1e9, window=500, sigma=12.8, total_sd=18.8),
+    "nhl": dict(half_life=180, l2=30.0, l2_qb=1e9, window=700, sigma=2.3, total_sd=2.3),
 }
 
 

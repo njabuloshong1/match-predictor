@@ -3,8 +3,8 @@ const $ = i => document.getElementById(i), esc = s => String(s ?? '').replace(/[
 const { T, word } = I18n, loc = () => I18n.loc(), num = (x, d = 0) => x.toLocaleString(loc(), { minimumFractionDigits: d, maximumFractionDigits: d });
 const pct1 = x => (x / 100).toLocaleString(loc(), { style: 'percent', maximumFractionDigits: 1 });
 const pc = x => (Math.round(x * 100) / 100).toLocaleString(loc(), { style: 'percent' }), SP = { get soccer() { return T('soccer'); }, nfl: 'NFL', nba: 'NBA', nhl: 'NHL' };
-const VIEWS = ['fix', 'res', 'tab', 'pick', 'rate', 'acc'], lname = () => isS() ? word(L().name) : SP[st.sport];
-let D, B, H, R, st = { sport: 'soccer', lg: 'epl', view: 'fix', lang: 'en' }, open = null, adj = {}, shown = 20, filt = 'all', mu = {}, sig = '', loadedAt = 0;
+const VIEWS = ['fix', 'res', 'tab', 'pick', 'bet', 'rate', 'acc'], lname = () => isS() ? word(L().name) : SP[st.sport];
+let D, B, H, R, K, betKey = null, odds = ['1.85', '3.20', '2.85'], st = { sport: 'soccer', lg: 'epl', view: 'fix', lang: 'en' }, open = null, adj = {}, shown = 20, filt = 'all', mu = {}, sig = '', loadedAt = 0;
 try { Object.assign(st, JSON.parse(localStorage.getItem('mp') || '{}')); } catch {}
 const ask = new URLSearchParams(location.search).get('lang'); if (ask && I18n.LANGS[ask]) st.lang = ask;
 I18n.set(st.lang);
@@ -143,6 +143,7 @@ function detail(h, a, o, inCard) {
   q += `<h3>${T('know')}</h3><div class="two">${stp('mh', h)}${stp('ma', a)}</div><p class="meta">${isS() ? T(X.squad ? 'ontop' : 'nofeed') + ' ' + T('effect') : T(st.sport === 'nhl' ? 'worthG' : 'worthP', { n: r.step === 1 ? 1 : r.step.toLocaleString(loc()) })}</p>`;
   if (isS()) { const m = Math.max(...r.M.flat()), N = [0, 1, 2, 3, 4, 5];
     q += `<h3>${T('heat')}</h3><div class="heat"><div class="x"></div>${N.map(j => `<div class="x A">${j}</div>`).join('')}${N.map(i => `<div class="x H">${i}</div>` + N.map(j => { const v = r.M[i][j], c = i > j ? '--h' : i === j ? '--dr' : '--a'; return `<div class="${i === s[0] && j === s[1] ? 'pick' : ''}" style="background:color-mix(in srgb,var(${c}) ${Math.round(8 + 62 * v / m)}%,var(--card))">${v < .005 ? '·' : Math.round(v * 100)}</div>`; }).join('')).join('')}</div><p class="meta">${T('heatnote', { h: `<span class="H">${T('goalsof', { t: nm(h) })}</span>`, a: `<span class="A">${T('goalsof', { t: nm(a) })}</span>` })}</p>`; }
+  if (inCard) q += `<button class="more" data-bet="${esc([h, a].join('|'))}">${T('allm')}</button>`;
   return inCard ? q : `<div class="panel">${q}</div>`;
 }
 function pick() {
@@ -164,6 +165,29 @@ function acc() {
   <h3>${T('calh')}</h3><div class="cal">${b.cal.map(([q, y, n]) => `<span>${T('said', { p: pc(q) })}</span><div><i style="width:${y * 100}%"></i><u style="left:calc(${q * 100}% - 1px)"></u></div>`).join('')}</div><p class="meta">${T('calnote')}</p>`;
 }
 
+// ---- betting markets
+const fair = p => p < .005 ? '–' : num(1 / p, 2);
+function bet() {
+  const g = games(), list = [...g.up.slice(0, 40), ...g.live], s = isS(); if (!list.length) return `<p>${T('noup')}</p>`;
+  const key = x => x.h + '|' + x.a, cur = list.find(x => key(x) === betKey) || list[0], h = cur.h, a = cur.a;
+  const m = s ? Model.markets(D.soccer.cfg, L(), h, a, base(cur)) : Model.usMarkets(L(), h, a, base(cur)), n1 = x => num(x, 1), plus = x => (x > 0 ? '+' : x < 0 ? '−' : '') + (Math.abs(x) % 1 ? n1(Math.abs(x)) : Math.abs(x));
+  const title = x => { const l = x.line === undefined ? '' : n1(x.line); switch (x.k) { case 'hcap': return T('hcap', { x: x.d > 0 ? `${x.d}:0` : `0:${-x.d}` }); case 'teamH': return T('teamT', { t: nm(h), x: l }); case 'teamA': return T('teamT', { t: nm(a), x: l }); case 'corners': return T('cornersT', { x: l }); case 'cards': return T('cardsT', { x: l }); default: return T(x.k, { x: l }); } };
+  const lab = (k, x) => ({ home: nm(h), away: nm(a), draw: T('draw'), homeDraw: T('or', { a: nm(h), b: T('draw') }), homeAway: T('or', { a: nm(h), b: nm(a) }), drawAway: T('or', { a: T('draw'), b: nm(a) }),
+    hcA: `${nm(a)} ${plus(x.d)}`, hcD: T('draw'), hcH: `${nm(h)} ${plus(-x.d)}`, spH: `${nm(h)} ${plus(-x.d)}`, spA: `${nm(a)} ${plus(x.d)}`, over: T('over', { x: n1(x.line || 0) }), under: T('under', { x: n1(x.line || 0) }) })[k] || T(k);
+  const secs = [...new Set(m.g.map(x => x.sec))], b = K.bets, loss = x => num(Math.abs(x.roi), 0);
+  const cards = secs.map(z => `<h2>${T('s_' + z)}</h2>${z === 'corners' ? `<p class="meta">${T('expc', { n: n1(m.corners) })}</p>` : z === 'cards' ? `<p class="meta">${T('expc', { n: n1(m.cards) })}. ${T('cardnote')}</p>` : z === 'handicap' && s ? `<p class="meta">${T('hcnote')}</p>` : ''}<div class="cards">${m.g.filter(x => x.sec === z).map(x => `<section class="game mk"><h3>${title(x)}</h3>${x.rows.map(([k, p]) => `<div class="opt"><span>${lab(k, x)}</span><i><u style="width:${(p * 100).toFixed(1)}%"></u></i><b>${pc(p)}</b><em>${fair(p)}</em></div>`).join('')}</section>`).join('')}</div>`).join('');
+  const warn = s && b ? `<section class="warn"><h2>${T('beth')}</h2><p>${T('betno', { a: loss(b.result_5_Avg), l: loss(b.result_5_Lot) })}</p><p>${T('betwhy', { n: num(b.n), y: K.since, b: loss(b.all) })}</p></section>` : `<section class="warn"><p>${T('betus')}</p></section>`;
+  return `${warn}<div style="margin-top:18px"><label for="bg">${T('game')}</label><select id="bg">${list.map(x => `<option value="${esc(key(x))}"${x === cur ? ' selected' : ''}>${nm(x.h)} – ${nm(x.a)}, ${new Date(x.ko).toLocaleDateString(loc(), { month: 'short', day: 'numeric' })}</option>`).join('')}</select>${cur.st === 'in' ? `<p class="livetag">${T('before')}</p>` : ''}</div>
+  <div class="opt hd"><span></span><b>${T('chance')}</b><em>${T('fair')}</em></div>${cards}
+  <h2>${T('cuth')}</h2><div class="panel"><p style="margin-top:0">${T('cutp')}</p><div class="odds">${odds.map((v, i) => `<div><label for="o${i}">${T('option', { x: i + 1 })}</label><input id="o${i}" data-odd="${i}" inputmode="decimal" value="${esc(v)}" autocomplete="off"></div>`).join('')}</div><p id="cut">${cut()}</p>${b ? `<p class="meta">${T('cuteg', { a: loss(b.all) })}</p>` : ''}</div>
+  ${s ? `<h2>${T('howm')}</h2><div class="over"><table><thead><tr><th>${T('market1')}</th><th>${T('rightc')}</th><th>${T('usual')}</th></tr></thead><tbody>${[['goals', T('total', { x: n1(2.5) })], ['btts', T('btts')], ['corners', T('cornersT', { x: n1(9.5) })], ['cards', T('cardsT', { x: n1(3.5) })], ['half', T('best')]].map(([k, t]) => `<tr><td>${t}</td><td>${pct1(K.markets[k].acc)}</td><td>${pct1(K.markets[k].base)}</td></tr>`).join('')}</tbody></table></div><p class="meta">${T('howmn')}</p>` : ''}<p class="meta">${T('care')}</p>`;
+}
+function cut() {
+  const v = odds.map(x => parseFloat(String(x).replace(',', '.'))).filter(x => x > 1); if (v.length < 2) return T('cutb');
+  const inv = v.map(x => 1 / x), t = inv.reduce((x, y) => x + y); return T('cutr', { c: num(Math.max(0, 100 * (1 - 1 / t)), 0), x: inv.map(x => pc(x / t)).join(' / ') });
+}
+document.addEventListener('input', e => { const i = e.target.dataset?.odd; if (i === undefined) return; odds[i] = e.target.value; $('cut').textContent = cut(); });
+
 // ---- drawing and refreshing
 function nav() {
   $('sports').innerHTML = btns(Object.fromEntries(Object.entries(SP).filter(([k]) => k === 'soccer' || D.us[k])), st.sport, 'sport');
@@ -184,7 +208,7 @@ function status() {
 }
 function draw(keepNav) {
   const x = keepNav && [...document.querySelectorAll('.scroll,.over')].map(e => e.scrollLeft);
-  nav(); $('app').innerHTML = ({ fix: fixtures, res: results, tab: table, pick, rate, acc })[st.view](); status();
+  nav(); $('app').innerHTML = ({ fix: fixtures, res: results, tab: table, pick, rate, acc, bet })[st.view](); status();
   if (x) document.querySelectorAll('.scroll,.over').forEach((e, i) => e.scrollLeft = x[i] || 0);
 }
 const signature = () => { const s = Live.at(L().id); return L().id + D.updated + JSON.stringify([...s.ev.values()].map(e => [e.id, e.x, e.y, e.st, e.txt, e.ko])) + JSON.stringify(s.table) + s.ok; };
@@ -198,12 +222,12 @@ async function tick(force) {
     if (Date.now() - loadedAt > 10 * 6e4) await load().catch(() => {});
   } finally { busy[id] = 0; }
   if (L().id !== id) return;
-  const s = signature(); if ((s !== sig || force) && document.activeElement?.tagName !== 'SELECT') { sig = s; const f = document.activeElement?.dataset?.game; draw(true); if (f) document.querySelector(`[data-game="${CSS.escape(f)}"]`)?.focus({ preventScroll: true }); } else status();
+  const s = signature(); if ((s !== sig || force) && !/^(SELECT|INPUT)$/.test(document.activeElement?.tagName)) { sig = s; const f = document.activeElement?.dataset?.game; draw(true); if (f) document.querySelector(`[data-game="${CSS.escape(f)}"]`)?.focus({ preventScroll: true }); } else status();
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !D) return; const d = b.dataset, sw = d.sport || d.lg || d.view;
   if (d.sport) st.sport = d.sport; else if (d.lg) st.lg = d.lg; else if (d.view) st.view = d.view;
-  else if (d.filt) { filt = d.filt; shown = 20; } else if (d.game) { open = open === d.game ? null : d.game; adj = {}; } else if ('more' in d) shown += 20;
+  else if (d.bet) { st.view = 'bet'; betKey = d.bet; scrollTo(0, 0); } else if (d.filt) { filt = d.filt; shown = 20; } else if (d.game) { open = open === d.game ? null : d.game; adj = {}; } else if ('more' in d) shown += 20;
   else if (d.adj) adj[d.adj] = Math.min(6, Math.max(0, (adj[d.adj] || 0) + +d.d)); else return;
   if (sw) { open = null; adj = {}; shown = 20; filt = 'all'; }
   save(); const k = Object.keys(d)[0], sel = d.adj ? `[data-adj="${d.adj}"][data-d="${d.d}"]` : d[k] ? `[data-${k}="${CSS.escape(d[k])}"]` : ''; draw(true);
@@ -211,9 +235,9 @@ document.addEventListener('click', e => {
   if (sw && el) { const p = el.parentElement; p.scrollLeft = Math.max(0, el.offsetLeft - p.offsetLeft - p.clientWidth / 2 + el.offsetWidth / 2); if (d.view && scrollY > $('bar').offsetTop) scrollTo(0, $('bar').offsetTop); }
   if (d.sport || d.lg || d.view === 'tab') tick();
 });
-document.addEventListener('change', e => { if (e.target.id === 'lang' || !D) return; const t = e.target, m = mu[st.sport + L().id]; if (t.dataset.qb) adj[t.dataset.qb] = t.value; else if (t.id === 'ph') { m.h = t.value; adj = {}; } else if (t.id === 'pa') { m.a = t.value; adj = {}; } else if (t.id === 'pn') m.n = t.checked; draw(true); $(t.id)?.focus({ preventScroll: true }); });
+document.addEventListener('change', e => { if (e.target.id === 'lang' || !D) return; const t = e.target, m = mu[st.sport + L().id]; if (t.dataset.qb) adj[t.dataset.qb] = t.value; else if (t.id === 'bg') betKey = t.value; else if (t.dataset.odd !== undefined) return; else if (t.id === 'ph') { m.h = t.value; adj = {}; } else if (t.id === 'pa') { m.a = t.value; adj = {}; } else if (t.id === 'pn') m.n = t.checked; draw(true); $(t.id)?.focus({ preventScroll: true }); });
 const J = f => fetch(`data/${f}.json?t=${Math.floor(Date.now() / 3e5)}`).then(r => { if (!r.ok) throw Error(f); return r.json(); });
-const load = () => Promise.all([J('site'), J('backtest'), J('history'), J('results')]).then(r => { [D, B, H, R] = r; loadedAt = Date.now(); });
+const load = () => Promise.all([J('site'), J('backtest'), J('history'), J('results'), J('markets')]).then(r => { [D, B, H, R, K] = r; loadedAt = Date.now(); });
 load().then(() => { if (!isS() && !D.us[st.sport]) st.sport = 'soccer'; if (!VIEWS.includes(st.view)) st.view = 'fix'; draw(); tick(); let last = Date.now();
   setInterval(() => { if (!document.hidden) { last = Date.now(); tick(); } }, 6e4);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 2e4) { last = Date.now(); tick(); } });

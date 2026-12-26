@@ -4,6 +4,7 @@ import os
 import sys
 import numpy as np
 import pandas as pd
+from predictor import markets as M
 from predictor import points as P
 from predictor import soccer as S
 from predictor import sources as So
@@ -54,9 +55,9 @@ def replay_soccer(d, teams, new, lid):
         past = d[(d.date < t0) & (d.date > t0 - pd.Timedelta(days=200))]
         f = {t: S.form(past, t, t0, p, S.CFG["form_n"]) for t in set(g.home) | set(g.away)}
         for r in g.itertuples():
-            M = S.grid(*S.match_rates(p, r.home, r.away, f[r.home], f[r.away]), S.CFG["rho"])
+            G = S.grid(*S.match_rates(p, r.home, r.away, f[r.home], f[r.away]), S.CFG["rho"])
             out.append([key(lid, r.home, r.away, r.date), str(r.date)[:10], r.home, r.away, int(r.hg), int(r.ag),
-                        [round(float(x), 3) for x in S.outcome(M)], list(S.pick_score(M))])
+                        [round(float(x), 3) for x in S.outcome(G)], list(S.pick_score(G))])
     return out
 
 
@@ -138,7 +139,15 @@ def soccer(preds, results, replay):
                          away=record(cur, t, "away"), new=t in new)
             if sq:
                 tt[t]["squad"] = sq
-        L = dict(id=lid, name=name, country=country, mu=r3(p["mu"]), home=r3(p["home"]),
+        extra = dict(h1=round(M.first_half(d, asof), 4))
+        for kind, a, b in (("corners", "ca", "cd"), ("cards", "ka", "kd")):
+            q = M.fit(d, asof, kind, teams)
+            if q is None:
+                continue
+            extra[kind] = [r3(q["mu"]), r3(q["home"]), M.SIZE[kind]]
+            for t in teams:
+                tt[t][a], tt[t][b] = r3(q["att"][q["ix"][t]]), r3(q["dfn"][q["ix"][t]])
+        L = dict(id=lid, name=name, country=country, mu=r3(p["mu"]), home=r3(p["home"]), mk=extra,
                  asof=str(cur.date.max())[:10], teams=tt,
                  fixtures=[dict(ko=iso(f[0]), t=int(f[1]), h=f[2], a=f[3]) for f in fixtures])
         out.append(L)
@@ -147,9 +156,9 @@ def soccer(preds, results, replay):
                 h, a = tt[f[2]], tt[f[3]]
                 lh, la = S.match_rates(p, f[2], f[3], h["form"], a["form"],
                                        h.get("squad", {}).get("miss", 0), a.get("squad", {}).get("miss", 0))
-                M = S.grid(lh, la, S.CFG["rho"])
+                G = S.grid(lh, la, S.CFG["rho"])
                 preds.append(dict(k=key(lid, f[2], f[3], f[0]), ko=iso(f[0]), h=f[2], a=f[3], l=lid,
-                                  p=[r3(x) for x in S.outcome(M)], s=S.pick_score(M)))
+                                  p=[r3(x) for x in S.outcome(G)], s=S.pick_score(G)))
         for r in cur.itertuples():
             results[key(lid, r.home, r.away, r.date)] = (int(r.hg), int(r.ag))
         replay[lid] = replay_soccer(d, teams, new, lid)
@@ -246,7 +255,7 @@ def american(sport, preds, results, replay):
         results[f"{sport}|{r.home}|{r.away}|{str(r.date)[:10]}"] = (int(r.hs), int(r.as_))
     replay[sport] = replay_points(d, sport, end, cfg)
     log(f"  {len(cur)} results to {str(cur.date.max())[:10]}, {len(fixtures)} fixtures")
-    return dict(id=sport, mu=r3(p["mu"]), home=r3(p["home"]), rest=r3(p["rest"]), sigma=cfg["sigma"],
+    return dict(id=sport, mu=r3(p["mu"]), home=r3(p["home"]), rest=r3(p["rest"]), sigma=cfg["sigma"], tsd=cfg["total_sd"],
                 asof=str(cur.date.max())[:10], teams=tt, fixtures=fixtures)
 
 

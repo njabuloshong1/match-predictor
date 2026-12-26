@@ -10,7 +10,7 @@ Score and win predictions for soccer, NFL, NBA and NHL, updated twice a day.
 |---|---|---|
 | Soccer | Premier League | Injuries, suspensions and doubts, weighted by minutes and price |
 | Soccer | La Liga, Serie A, Bundesliga, Ligue 1 | Add missing players by hand |
-| Soccer | Championship, Eredivisie, Primeira Liga, Belgium, Scotland, Turkey | Added by the scheduled update when football-data.co.uk responds |
+| Soccer | Championship, Eredivisie, Primeira Liga, Belgium, Scotland, Turkey | Add missing players by hand |
 | American football | NFL | Starting quarterback in the model; injury report shown |
 | Basketball, hockey | NBA, NHL | Add missing players by hand |
 

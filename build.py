@@ -84,6 +84,9 @@ def soccer(preds, results):
             log("  unmatched names:", bad)
         fixtures = sorted(f for f in fixtures if f[2] in teams and f[3] in teams
                           and (f[2], f[3]) not in played and f[0] > NOW - pd.Timedelta(hours=3))
+        full = len(teams) * (len(teams) - 1)
+        if len(played) + len({f[2:] for f in fixtures}) > full:
+            log(f"  WARNING: more than {full} games, check for cup ties in the feed")
         d = S.add_proxy(d)
         cur = d[d.season == SEASON]
         prev = d[d.season == SEASON - 1]

@@ -99,10 +99,10 @@ LEAGUES = [
     ("seriea", "Serie A", "Italy", "I1", "serie-a", "it.1", "Europe/Rome"),
     ("bundesliga", "Bundesliga", "Germany", "D1", "bundesliga", "de.1", "Europe/Berlin"),
     ("ligue1", "Ligue 1", "France", "F1", "ligue-1", "fr.1", "Europe/Paris"),
-    # Below: football-data.co.uk only, added when that site can be reached.
-    ("championship", "Championship", "England", "E1", None, None, "Europe/London"),
-    ("eredivisie", "Eredivisie", "Netherlands", "N1", None, None, "Europe/Amsterdam"),
-    ("primeira", "Primeira Liga", "Portugal", "P1", None, None, "Europe/Lisbon"),
+    # Below: results come from football-data.co.uk only.
+    ("championship", "Championship", "England", "E1", None, "en.2", "Europe/London"),
+    ("eredivisie", "Eredivisie", "Netherlands", "N1", None, "nl.1", "Europe/Amsterdam"),
+    ("primeira", "Primeira Liga", "Portugal", "P1", None, "pt.1", "Europe/Lisbon"),
     ("belgium", "Pro League", "Belgium", "B1", None, None, "Europe/Brussels"),
     ("scotland", "Premiership", "Scotland", "SC0", None, None, "Europe/London"),
     ("turkey", "Super Lig", "Turkey", "T1", None, None, "Europe/Istanbul"),
@@ -143,6 +143,23 @@ ALIAS = {
     "Paris Saint-Germain FC": "Paris SG", "RC Strasbourg Alsace": "Strasbourg",
     "Racing Club de Lens": "Lens", "Stade Brestois 29": "Brest",
     "Stade Rennais FC 1901": "Rennes",
+    "Birmingham City FC": "Birmingham", "Blackburn Rovers FC": "Blackburn",
+    "Bolton Wanderers FC": "Bolton", "Cardiff City FC": "Cardiff", "Charlton Athletic FC": "Charlton",
+    "Derby County FC": "Derby", "Lincoln City FC": "Lincoln", "Norwich City FC": "Norwich",
+    "Preston North End FC": "Preston", "Queens Park Rangers FC": "QPR", "Stoke City FC": "Stoke",
+    "Swansea City AFC": "Swansea", "West Bromwich Albion FC": "West Brom",
+    "West Ham United FC": "West Ham", "Wolverhampton Wanderers FC": "Wolves",
+    "ADO Den Haag": "Den Haag", "AFC Ajax": "Ajax", "AZ": "AZ Alkmaar", "FC Groningen": "Groningen",
+    "FC Twente '65": "Twente", "FC Utrecht": "Utrecht", "Feyenoord Rotterdam": "Feyenoord",
+    "Fortuna Sittard": "For Sittard", "NEC": "Nijmegen", "PEC Zwolle": "Zwolle", "PSV": "PSV Eindhoven",
+    "SBV Excelsior": "Excelsior", "SC Cambuur-Leeuwarden": "Cambuur", "SC Heerenveen": "Heerenveen",
+    "Telstar 1963": "Telstar", "Willem II Tilburg": "Willem II",
+    "Académico de Viseu FC": "Academico Viseu", "CD Nacional": "Nacional",
+    "CD Santa Clara": "Santa Clara", "CF Estrela da Amadora": "Estrela", "CS Marítimo": "Maritimo",
+    "Casa Pia AC": "Casa Pia", "FC Alverca": "Alverca", "FC Arouca": "Arouca",
+    "FC Famalicão": "Famalicao", "FC Porto": "Porto", "GD Estoril Praia": "Estoril",
+    "Sport Lisboa e Benfica": "Benfica", "Sporting Clube de Braga": "Sp Braga",
+    "Sporting Clube de Portugal": "Sp Lisbon", "Vitória Guimarães": "Guimaraes",
 }
 
 
@@ -233,8 +250,8 @@ def fpl(season, known):
         except Exception:
             continue
     f = pd.concat(fx)
-    f = f[f.match_id.astype(str).str.contains("prem", case=False)
-          | (f.home_team.isin(code) & f.away_team.isin(code))]
+    # the feed also holds cup ties between Premier League clubs: keep league games only
+    f = f[f.match_id.astype(str).str.contains("-prem-")]
     f["home"], f["away"] = f.home_team.map(code), f.away_team.map(code)
     f["ko"] = pd.to_datetime(f.kickoff_time, utc=True, errors="coerce")
     f["done"] = f.finished.astype(str).str.lower().eq("true") & f.home_score.notna()

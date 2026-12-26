@@ -9,12 +9,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#eceef2,#0b0d11);--card:light-dark(#fff,#161a21);--ink:light-dark(#12141a,#f3f4f6);--mut:light-dark(#5b616d,#a0a7b4);--line:light-dark(#dcdfe5,#282d37);--soft:light-dark(#f1f3f6,#1f242d);--h:light-dark(#1f4bd8,#6a8dff);--a:light-dark(#d1401b,#ff7f5c);--dr:light-dark(#b9bec8,#5a606e);--on:light-dark(#fff,#0c0e12);--w:light-dark(#14753f,#4cc583);--big:"Barlow Condensed","Arial Narrow",sans-serif}
+:root{color-scheme:light dark;--bg:light-dark(#eceef2,#0b0d11);--card:light-dark(#fff,#161a21);--ink:light-dark(#12141a,#f3f4f6);--mut:light-dark(#5b616d,#a0a7b4);--line:light-dark(#dcdfe5,#282d37);--soft:light-dark(#f1f3f6,#1f242d);--h:light-dark(#1f4bd8,#6a8dff);--a:light-dark(#d1401b,#ff7f5c);--dr:light-dark(#b9bec8,#5a606e);--on:light-dark(#fff,#0c0e12);--w:light-dark(#14753f,#4cc583);--big:"Barlow Condensed","PingFang TC","Noto Sans TC","Microsoft JhengHei","Arial Narrow",sans-serif}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;overflow-x:clip}
 .wrap{max-width:1040px;margin:auto;padding:0 16px}
 header{background:#12141a;color:#fff;padding:16px 0 0}
-h1{font:700 34px/1 var(--big);margin:0 0 12px}
+h1{font:700 34px/1.05 var(--big);margin:0}.head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}#lang{width:auto;flex:none;min-height:44px;background:#242833;color:#fff;border-color:#434957}
 h2{font:700 25px/1.1 var(--big);margin:28px 0 12px}
 h3{font:700 19px/1.2 var(--big);margin:22px 0 8px}
 button,select{font:inherit;color:inherit;cursor:pointer}
@@ -68,18 +68,18 @@ th,td{padding:9px 6px;border-bottom:1px solid var(--line);text-align:right}tr:la
 .cal{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:center;font-size:14px}.cal div{position:relative;height:18px;background:var(--card);border-radius:4px}.cal div i{position:absolute;inset:0 auto 0 0;background:var(--h);border-radius:4px}.cal div u{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--ink)}
 footer{color:var(--mut);font-size:14px;margin-top:36px;padding-block:20px 32px}footer a{color:inherit}
 @media(max-width:759px){.w{display:none}}
-@media(max-width:460px){.two{gap:14px}.key b{font-size:34px}.over{padding:2px 8px}td,th{padding:9px 4px;font-size:14px}.lg td>div{gap:6px}.pos{width:16px}}
+@media(max-width:460px){h1{font-size:28px}.two{gap:14px}.key b{font-size:34px}.over{padding:2px 8px}td,th{padding:9px 3px;font-size:14px}.lg th{white-space:nowrap}.lg .nm{font-size:13.5px}.lg td>div{gap:6px}.pos{width:16px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<header><div class="wrap"><h1>Match predictor</h1><nav class="scroll sports" id="sports" aria-label="Sport"></nav></div></header>
-<div class="wrap"><nav class="scroll chips" id="leagues" aria-label="League"></nav></div>
-<div id="bar"><nav class="wrap scroll views" id="views" aria-label="View"></nav></div>
-<main class="wrap"><div id="live" role="status"></div><div id="app"><p>Loading predictions…</p></div></main>
+<header><div class="wrap"><div class="head"><h1 data-t="title">Match predictor</h1><select id="lang" data-a="language" aria-label="Language"></select></div><nav class="scroll sports" id="sports" data-a="sport" aria-label="Sport"></nav></div></header>
+<div class="wrap"><nav class="scroll chips" id="leagues" data-a="league" aria-label="League"></nav></div>
+<div id="bar"><nav class="wrap scroll views" id="views" data-a="view" aria-label="View"></nav></div>
+<main class="wrap"><div id="live" role="status"></div><div id="app"><p data-t="loading">Loading predictions…</p></div></main>
 <footer class="wrap"><div id="upd"></div>
-<p>Predictions are probabilities, not promises, and aren't betting advice.</p>
-<p>Live scores and standings: ESPN. Predictions use <a href="https://github.com/datasets/football-datasets">football-datasets</a>, <a href="https://www.football-data.co.uk/">football-data.co.uk</a>, <a href="https://github.com/openfootball/football.json">openfootball</a>, <a href="https://github.com/olbauday/FPL-Core-Insights">FPL Core Insights</a>, <a href="https://github.com/nflverse">nflverse</a> and <a href="https://github.com/sportsdataverse">SportsDataverse</a>. <a href="https://github.com/njabuloshong1/match-predictor">Code and method</a></p></footer>
-<script src="model.js?v=3"></script><script src="names.js?v=3"></script><script src="live.js?v=3"></script><script src="app.js?v=3"></script>
+<p data-t="disclaimer">Predictions are probabilities, not promises, and aren't betting advice.</p>
+<p><span data-t="src1">Live scores and standings: ESPN. Prediction data:</span> <a href="https://github.com/datasets/football-datasets">football-datasets</a>, <a href="https://www.football-data.co.uk/">football-data.co.uk</a>, <a href="https://github.com/openfootball/football.json">openfootball</a>, <a href="https://github.com/olbauday/FPL-Core-Insights">FPL Core Insights</a>, <a href="https://github.com/nflverse">nflverse</a>, <a href="https://github.com/sportsdataverse">SportsDataverse</a>. <a href="https://github.com/njabuloshong1/match-predictor" data-t="code">Code and method</a></p></footer>
+<script src="model.js?v=4"></script><script src="names.js?v=4"></script><script src="live.js?v=4"></script><script src="i18n.js?v=4"></script><script src="app.js?v=4"></script>
 </body>
 </html>

@@ -30,6 +30,9 @@ used when there is one; otherwise it is recalculated from earlier games only, an
 **Live scores and standings** come from ESPN's public web feed (`live.js`). It is not an official, documented
 API, so it could change; the site then falls back to its own saved results and table.
 
+**Languages:** English (US), Traditional Chinese, Spanish and French, all in `i18n.js`. Link straight to one with
+`?lang=zh`, `?lang=es` or `?lang=fr`. Team names stay in their usual Latin spelling.
+
 ## How good is it?
 
 Tested on seasons that were not used to choose the settings, predicting each week from earlier games only:

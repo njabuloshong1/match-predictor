@@ -34,7 +34,7 @@ function games() {
   for (const f of L().fixtures) { const e = near(id, f.h, f.a, f.ko); if (e) used.add(e.id);
     up.push(e ? { ...f, ko: e.ko, timed: e.timed, n: f.n || e.n, st: e.st, e } : { ...f, timed: f.t !== 0, st: new Date(f.ko) < Date.now() - 6 * 36e5 ? 'old' : 'pre' }); }
   const done = (R[id] || []).map(([d, h, a, x, y, p, s, saved]) => ({ d, h, a, x, y, p, s: p.length === 3 ? s : whole(s, p), saved }));
-  const has = e => done.find(g => g.h === e.h && g.a === e.a && (isS() ? Math.abs(new Date(g.d) - new Date(e.ko)) < 2.5 * DAY : g.d === etDay(e.ko)));
+  const has = e => done.find(g => g.h === e.h && g.a === e.a && (!isS() ? g.d === etDay(e.ko) : ['belgium', 'scotland'].includes(id) ? Math.abs(new Date(g.d) - new Date(e.ko)) < 2.5 * DAY : true));
   for (const e of Live.at(id).ev.values()) {
     if (e.st === 'post') { const g = has(e); if (g) g.e = e; else { const f = up.find(u => u.e === e) || {}; done.push({ d: etDay(e.ko), ko: e.ko, h: e.h, a: e.a, x: e.x, y: e.y, ...predOf({ ...f, ...e }), e }); } }
     else if (!used.has(e.id) && (e.st === 'pre' || e.st === 'in') && T[e.h] && T[e.a]) up.push({ ko: e.ko, timed: e.timed, h: e.h, a: e.a, n: e.n, st: e.st, e });

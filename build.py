@@ -271,7 +271,8 @@ def main():
     if not site["soccer"]["leagues"]:
         sys.exit("No soccer data at all; keeping the previous build.")
     for h in old("history") or []:
-        keep[h["k"]] = h
+        if h["l"] not in So.REPEATS or h["k"].count("|") == 4:   # skip an early key format
+            keep[h["k"]] = h
     for x in preds:                                  # refresh until kickoff, then frozen
         if "r" not in keep.get(x["k"], {}):
             keep[x["k"]] = x

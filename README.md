@@ -1,6 +1,7 @@
 # Match predictor
 
-Score and win predictions for soccer, NFL, NBA and NHL, updated twice a day.
+Live scores, league tables, and score and win predictions for soccer, NFL, NBA and NHL.
+Predictions are rebuilt four times a day; live scores refresh every minute in the browser.
 
 **Website:** https://njabuloshong1.github.io/match-predictor/
 
@@ -23,6 +24,12 @@ six games compared with what was expected, and missing players. It gives a proba
 **NFL, NBA and NHL** use a time-weighted ridge regression on points scored and allowed, with home
 advantage, rest days and, in the NFL, the quarterback.
 
+**Finished games** show the score and whether the prediction was right. A prediction saved before kickoff is
+used when there is one; otherwise it is recalculated from earlier games only, and labeled that way.
+
+**Live scores and standings** come from ESPN's public web feed (`live.js`). It is not an official, documented
+API, so it could change; the site then falls back to its own saved results and table.
+
 ## How good is it?
 
 Tested on seasons that were not used to choose the settings, predicting each week from earlier games only:
@@ -44,7 +51,7 @@ These are probabilities, not betting advice.
 
 ```
 pip install -r requirements.txt
-python build.py       # refresh data/site.json and data/history.json
+python build.py       # refresh the files in data/
 python backtest.py    # repeat the test (a few minutes)
 python -m http.server # then open http://localhost:8000
 ```

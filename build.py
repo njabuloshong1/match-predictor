@@ -39,7 +39,41 @@ def record(d, t, side, h="hg", a="ag"):
     return [int((x > 0).sum()), int((x == 0).sum()), int((x < 0).sum()), int(gf.sum()), int(ga.sum())]
 
 
-def soccer(preds, results):
+def key(lid, h, a, date):
+    """Name of a soccer game in the prediction log."""
+    return f"{lid}|{h}|{a}|{SEASON}" + (f"|{str(date)[:10]}" if lid in So.REPEATS else "")
+
+
+def replay_soccer(d, teams, new, lid):
+    """Finished games of this season with the prediction the model makes from
+    earlier games only (refitted weekly)."""
+    cur, out = d[d.season == SEASON], []
+    for _, g in cur.groupby(cur.date.dt.to_period("W-MON")):
+        t0 = g.date.min()
+        p = S.fit(d, t0, S.CFG, new, teams)
+        past = d[(d.date < t0) & (d.date > t0 - pd.Timedelta(days=200))]
+        f = {t: S.form(past, t, t0, p, S.CFG["form_n"]) for t in set(g.home) | set(g.away)}
+        for r in g.itertuples():
+            M = S.grid(*S.match_rates(p, r.home, r.away, f[r.home], f[r.away]), S.CFG["rho"])
+            out.append([key(lid, r.home, r.away, r.date), str(r.date)[:10], r.home, r.away, int(r.hg), int(r.ag),
+                        [round(float(x), 3) for x in S.outcome(M)], list(S.pick_score(M))])
+    return out
+
+
+def replay_points(d, sport, end, cfg):
+    cur, out = d[(d.season == end) & d.hs.notna()], []
+    for _, g in cur.groupby(cur.date.dt.to_period("W-TUE")):
+        p = P.fit(d, g.date.min(), cfg)
+        for r in g.itertuples():
+            h, a = P.predict(p, r.home, r.away, r.rest, r.neutral, getattr(r, "hqb", None), getattr(r, "aqb", None))
+            w = P.win_prob(h - a, cfg["sigma"])
+            day = str(r.date)[:10]
+            out.append([f"{sport}|{r.home}|{r.away}|{day}", day, r.home, r.away, int(r.hs), int(r.as_),
+                        [round(w, 3), round(1 - w, 3)], [round(h, 1), round(a, 1)]])
+    return out
+
+
+def soccer(preds, results, replay):
     out, fdfix = [], So.fd_fixtures(log)
     for lg in So.LEAGUES:
         lid, name, country, div, folder, of, tz = lg
@@ -83,9 +117,9 @@ def soccer(preds, results):
         if bad:
             log("  unmatched names:", bad)
         fixtures = sorted(f for f in fixtures if f[2] in teams and f[3] in teams
-                          and (f[2], f[3]) not in played and f[0] > NOW - pd.Timedelta(hours=3))
+                          and (lid in So.REPEATS or (f[2], f[3]) not in played) and f[0] > NOW - pd.Timedelta(hours=3))
         full = len(teams) * (len(teams) - 1)
-        if len(played) + len({f[2:] for f in fixtures}) > full:
+        if len(played) + len({f[2:] for f in fixtures} - played) > full:
             log(f"  WARNING: more than {full} games, check for cup ties in the feed")
         d = S.add_proxy(d)
         cur = d[d.season == SEASON]
@@ -114,10 +148,11 @@ def soccer(preds, results):
                 lh, la = S.match_rates(p, f[2], f[3], h["form"], a["form"],
                                        h.get("squad", {}).get("miss", 0), a.get("squad", {}).get("miss", 0))
                 M = S.grid(lh, la, S.CFG["rho"])
-                preds.append(dict(k=f"{lid}|{f[2]}|{f[3]}|{SEASON}", ko=iso(f[0]), h=f[2], a=f[3], l=lid,
+                preds.append(dict(k=key(lid, f[2], f[3], f[0]), ko=iso(f[0]), h=f[2], a=f[3], l=lid,
                                   p=[r3(x) for x in S.outcome(M)], s=S.pick_score(M)))
         for r in cur.itertuples():
-            results[f"{lid}|{r.home}|{r.away}|{SEASON}"] = (int(r.hg), int(r.ag))
+            results[key(lid, r.home, r.away, r.date)] = (int(r.hg), int(r.ag))
+        replay[lid] = replay_soccer(d, teams, new, lid)
         log(f"  {len(cur)} results to {L['asof']}, {len(fixtures)} fixtures")
     cfg = {k: S.CFG[k] for k in ("rho", "form_k", "stretch", "sq_own", "sq_opp")}
     return dict(cfg=cfg, leagues=out)
@@ -135,7 +170,7 @@ NFL_NAMES = dict(ARI="Arizona Cardinals", ATL="Atlanta Falcons", BAL="Baltimore 
                  WAS="Washington Commanders")
 
 
-def american(sport, preds, results):
+def american(sport, preds, results, replay):
     log(sport.upper())
     end = SEASON if sport == "nfl" else SEASON + 1     # NBA/NHL seasons are named by end year
     d = So.nfl(end - 3) if sport == "nfl" else getattr(So, sport)(range(end - 2, end + 1))
@@ -209,19 +244,20 @@ def american(sport, preds, results):
                               a=r.away, l=sport, p=[r3(w), r3(1 - w)], s=[round(hs, 1), round(as_, 1)]))
     for r in cur.itertuples():
         results[f"{sport}|{r.home}|{r.away}|{str(r.date)[:10]}"] = (int(r.hs), int(r.as_))
+    replay[sport] = replay_points(d, sport, end, cfg)
     log(f"  {len(cur)} results to {str(cur.date.max())[:10]}, {len(fixtures)} fixtures")
     return dict(id=sport, mu=r3(p["mu"]), home=r3(p["home"]), rest=r3(p["rest"]), sigma=cfg["sigma"],
                 asof=str(cur.date.max())[:10], teams=tt, fixtures=fixtures)
 
 
 def main():
-    preds, results, keep = [], {}, {}
+    preds, results, keep, replay = [], {}, {}, {}
     old = lambda f: json.load(open(f"data/{f}.json")) if os.path.exists(f"data/{f}.json") else None
-    site = dict(updated=iso(NOW), soccer=soccer(preds, results), us={})
+    site = dict(updated=iso(NOW), soccer=soccer(preds, results, replay), us={})
     prev = old("site")
     for s in ("nfl", "nba", "nhl"):
         try:
-            v = american(s, preds, results)
+            v = american(s, preds, results, replay)
         except Exception as e:                       # one source down must not break the site
             log(f"  {s} failed: {e}")
             v = prev and prev["us"].get(s)
@@ -242,9 +278,13 @@ def main():
     for k, h in keep.items():
         if "r" not in h and k in results:
             h["r"] = results[k]
+    # a prediction saved before kickoff replaces the recalculated one (last field = 1)
+    done = dict((old("results") or {}), **{
+        l: [[*g[1:6], *((keep[g[0]]["p"], keep[g[0]]["s"], 1) if g[0] in keep else (g[6], g[7], 0))] for g in v]
+        for l, v in replay.items()})
     hist = sorted(keep.values(), key=lambda h: h["ko"])
     os.makedirs("data", exist_ok=True)
-    for f, v in (("site", site), ("history", hist)):
+    for f, v in (("site", site), ("history", hist), ("results", done)):
         json.dump(v, open(f"data/{f}.json", "w"), ensure_ascii=False, separators=(",", ":"))
     log(f"done: {len(preds)} predictions this week, {len(hist)} in the log")
 

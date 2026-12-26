@@ -108,6 +108,8 @@ LEAGUES = [
     ("turkey", "Super Lig", "Turkey", "T1", None, None, "Europe/Istanbul"),
 ]
 
+REPEATS = {"belgium", "scotland"}   # leagues where a home fixture can be played twice
+
 # openfootball / FPL names -> names used in the results files
 ALIAS = {
     "AFC Bournemouth": "Bournemouth", "Brighton & Hove Albion FC": "Brighton",
@@ -209,7 +211,10 @@ def soccer_results(lg, season, back=3, log=print):
             except Exception as e:
                 log(f"  {name} {s} football-data: {e}")
         if got:
-            out.append(pd.concat(got).drop_duplicates(["home", "away"], keep="last"))
+            # two sources can list the same game; where only one is used, repeats are real
+            # (Scotland and Belgium play some home fixtures twice)
+            key = ["home", "away"] if len(got) > 1 else ["home", "away", "date"]
+            out.append(pd.concat(got).drop_duplicates(key, keep="last"))
     if not out:
         return None
     return pd.concat(out).sort_values("date").reset_index(drop=True)

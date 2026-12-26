@@ -177,14 +177,14 @@ def norm(name, known):
 
 
 COLS = dict(Date="date", HomeTeam="home", AwayTeam="away", FTHG="hg", FTAG="ag",
-            HS="hs", AS="as_", HST="hst", AST="ast")
+            HS="hs", AS="as_", HST="hst", AST="ast", HTHG="h1", HTAG="a1",
+            HC="hc", AC="ac", HY="hy", AY="ay", HR="hr", AR="ar")
 
 
 def _tidy(d, season, dayfirst):
     d = d.rename(columns=COLS)
-    for c in ("hs", "as_", "hst", "ast"):
-        if c not in d:
-            d[c] = float("nan")
+    for c in list(COLS.values())[5:]:
+        d[c] = pd.to_numeric(d[c], errors="coerce") if c in d else float("nan")
     d = d[list(COLS.values())].dropna(subset=["home", "away", "hg", "ag"])
     d["date"] = pd.to_datetime(d.date, dayfirst=dayfirst, format="mixed")
     d["season"] = season

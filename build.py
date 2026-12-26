@@ -1,0 +1,250 @@
+"""Daily build: download results, refit every model, write data/*.json."""
+import json
+import os
+import sys
+import numpy as np
+import pandas as pd
+from predictor import points as P
+from predictor import soccer as S
+from predictor import sources as So
+
+NOW = pd.Timestamp(os.environ.get("BUILD_NOW") or pd.Timestamp.now("UTC"))
+NOW = NOW if NOW.tzinfo else NOW.tz_localize("UTC")
+TODAY = NOW.tz_localize(None).normalize()
+SEASON = NOW.year if NOW.month >= 7 else NOW.year - 1
+r3 = lambda x: round(float(x), 4)
+iso = lambda t: t.strftime("%Y-%m-%dT%H:%MZ")
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+def last_games(d, t, n, h="hg", a="ag"):
+    g = d[(d.home == t) | (d.away == t)].tail(n)
+    out = []
+    for r in g.itertuples():
+        x, y = int(getattr(r, h)), int(getattr(r, a))
+        home = r.home == t
+        f, c = (x, y) if home else (y, x)
+        out.append(dict(d=str(r.date)[:10], v="H" if home else "A", o=r.away if home else r.home,
+                        f=f, a=c, r="W" if f > c else "L" if f < c else "D"))
+    return out
+
+
+def record(d, t, side, h="hg", a="ag"):
+    g = d[d[side] == t]
+    x = (g[h] - g[a]) * (1 if side == "home" else -1)
+    gf, ga = (g[h], g[a]) if side == "home" else (g[a], g[h])
+    return [int((x > 0).sum()), int((x == 0).sum()), int((x < 0).sum()), int(gf.sum()), int(ga.sum())]
+
+
+def soccer(preds, results):
+    out, fdfix = [], So.fd_fixtures(log)
+    for lg in So.LEAGUES:
+        lid, name, country, div, folder, of, tz = lg
+        log(name)
+        d = So.soccer_results(lg, SEASON, log=log)
+        if d is None or (d.season == SEASON).sum() < 20:
+            log("  skipped: no current results available")
+            continue
+        known = set(d.home) | set(d.away)
+        fixtures, squad = [], {}
+        if lid == "epl":
+            try:
+                f, squad = So.fpl(SEASON, known)
+                have = set(zip(d[d.season == SEASON].home, d[d.season == SEASON].away))
+                new = [dict(date=r.ko.tz_localize(None).normalize(), season=SEASON, home=r.home,
+                            away=r.away, hg=r.home_score, ag=r.away_score)
+                       for r in f[f.done].itertuples() if (r.home, r.away) not in have]
+                if new:
+                    log(f"  +{len(new)} newer results")
+                    d = pd.concat([d, pd.DataFrame(new)]).sort_values("date").reset_index(drop=True)
+                fixtures = [(r.ko, True, r.home, r.away) for r in f[~f.done].itertuples()
+                            if pd.notna(r.ko)]
+            except Exception as e:
+                log("  squad feed:", e)
+        cur = d[d.season == SEASON]
+        teams = set(cur.home) | set(cur.away)
+        played = set(zip(cur.home, cur.away))
+        if not fixtures and of:
+            try:
+                fixtures = [tuple(r) for r in So.of_fixtures(lg, SEASON, known).itertuples(index=False)]
+            except Exception as e:
+                log("  fixtures:", e)
+        if fdfix is not None and lid != "epl":   # confirmed kickoff times win
+            fx = fdfix[fdfix.Div == div]
+            conf = [(pd.Timestamp(f"{r.date.date()} {r.Time if isinstance(r.Time, str) else '12:00'}")
+                     .tz_localize("Europe/London").tz_convert("UTC"), True, r.HomeTeam, r.AwayTeam)
+                    for r in fx.itertuples()]
+            pairs = {(c[2], c[3]) for c in conf}
+            fixtures = [f for f in fixtures if (f[2], f[3]) not in pairs] + conf
+        bad = {t for f in fixtures for t in f[2:]} - teams
+        if bad:
+            log("  unmatched names:", bad)
+        fixtures = sorted(f for f in fixtures if f[2] in teams and f[3] in teams
+                          and (f[2], f[3]) not in played and f[0] > NOW - pd.Timedelta(hours=3))
+        d = S.add_proxy(d)
+        cur = d[d.season == SEASON]
+        prev = d[d.season == SEASON - 1]
+        new = teams - (set(prev.home) | set(prev.away))
+        asof = max(TODAY, d.date.max() + pd.Timedelta(days=1))
+        p = S.fit(d, asof, S.CFG, new, teams)
+        recent = d[d.date > asof - pd.Timedelta(days=200)]
+        tt = {}
+        for t in sorted(teams):
+            i = p["ix"][t]
+            sq = squad.get(t)
+            tt[t] = dict(att=r3(p["att"][i]), dfn=r3(p["dfn"][i]), hb=r3(p["hb"][i]),
+                         form=r3(S.form(recent, t, asof, p, S.CFG["form_n"])),
+                         last=last_games(cur, t, 6), home=record(cur, t, "home"),
+                         away=record(cur, t, "away"), new=t in new)
+            if sq:
+                tt[t]["squad"] = sq
+        L = dict(id=lid, name=name, country=country, mu=r3(p["mu"]), home=r3(p["home"]),
+                 asof=str(cur.date.max())[:10], teams=tt,
+                 fixtures=[dict(ko=iso(f[0]), t=int(f[1]), h=f[2], a=f[3]) for f in fixtures])
+        out.append(L)
+        for f in fixtures:
+            if NOW < f[0] < NOW + pd.Timedelta(days=7):
+                h, a = tt[f[2]], tt[f[3]]
+                lh, la = S.match_rates(p, f[2], f[3], h["form"], a["form"],
+                                       h.get("squad", {}).get("miss", 0), a.get("squad", {}).get("miss", 0))
+                M = S.grid(lh, la, S.CFG["rho"])
+                preds.append(dict(k=f"{lid}|{f[2]}|{f[3]}|{SEASON}", ko=iso(f[0]), h=f[2], a=f[3], l=lid,
+                                  p=[r3(x) for x in S.outcome(M)], s=S.pick_score(M)))
+        for r in cur.itertuples():
+            results[f"{lid}|{r.home}|{r.away}|{SEASON}"] = (int(r.hg), int(r.ag))
+        log(f"  {len(cur)} results to {L['asof']}, {len(fixtures)} fixtures")
+    cfg = {k: S.CFG[k] for k in ("rho", "form_k", "stretch", "sq_own", "sq_opp")}
+    return dict(cfg=cfg, leagues=out)
+
+
+NFL_NAMES = dict(ARI="Arizona Cardinals", ATL="Atlanta Falcons", BAL="Baltimore Ravens", BUF="Buffalo Bills",
+                 CAR="Carolina Panthers", CHI="Chicago Bears", CIN="Cincinnati Bengals", CLE="Cleveland Browns",
+                 DAL="Dallas Cowboys", DEN="Denver Broncos", DET="Detroit Lions", GB="Green Bay Packers",
+                 HOU="Houston Texans", IND="Indianapolis Colts", JAX="Jacksonville Jaguars",
+                 KC="Kansas City Chiefs", LA="Los Angeles Rams", LAC="Los Angeles Chargers",
+                 LV="Las Vegas Raiders", MIA="Miami Dolphins", MIN="Minnesota Vikings",
+                 NE="New England Patriots", NO="New Orleans Saints", NYG="New York Giants", NYJ="New York Jets",
+                 PHI="Philadelphia Eagles", PIT="Pittsburgh Steelers", SEA="Seattle Seahawks",
+                 SF="San Francisco 49ers", TB="Tampa Bay Buccaneers", TEN="Tennessee Titans",
+                 WAS="Washington Commanders")
+
+
+def american(sport, preds, results):
+    log(sport.upper())
+    end = SEASON if sport == "nfl" else SEASON + 1     # NBA/NHL seasons are named by end year
+    d = So.nfl(end - 3) if sport == "nfl" else getattr(So, sport)(range(end - 2, end + 1))
+    if sport == "nfl":
+        d["ko"] = (pd.to_datetime(d.date.dt.strftime("%Y-%m-%d") + " " + d.time.fillna("13:00"))
+                   .dt.tz_localize("America/New_York").dt.tz_convert("UTC"))
+        d[["home", "away"]] = d[["home", "away"]].replace(NFL_NAMES)
+    d = P.add_rest(d.sort_values("ko").reset_index(drop=True), sport)
+    cfg = P.CFG[sport]
+    done = d[d.hs.notna()]
+    cur = done[done.season == end]
+    if len(cur) < 20:
+        log("  skipped: season has not started")
+        return None
+    p = P.fit(d, max(TODAY, done.date.max() + pd.Timedelta(days=1)), cfg)
+    teams = sorted(set(d[d.season == end].home))
+    inj = {}
+    if sport == "nfl":
+        try:
+            inj = {NFL_NAMES.get(k, k): v for k, v in So.nfl_injuries(end).items()}
+        except Exception as e:
+            log("  injuries:", e)
+    tt = {}
+    for t in teams:
+        i = p["ix"][t]
+        tt[t] = dict(off=r3(p["off"][i]), dfn=r3(p["dfn"][i]), last=last_games(cur, t, 6, "hs", "as_"),
+                     home=record(cur, t, "home", "hs", "as_"), away=record(cur, t, "away", "hs", "as_"))
+        if sport == "nfl":
+            g = pd.concat([cur[cur.home == t][["date", "hqb"]].set_axis(["d", "q"], axis=1),
+                           cur[cur.away == t][["date", "aqb"]].set_axis(["d", "q"], axis=1)]).sort_values("d")
+            qs = list(dict.fromkeys(g.q.dropna().iloc[::-1]))
+            up = d[(d.ko > NOW - pd.Timedelta(hours=4)) & d.hs.isna() & ((d.home == t) | (d.away == t))].head(1)
+            for r in up.itertuples():
+                q = r.hqb if r.home == t else r.aqb
+                if isinstance(q, str):
+                    qs = [q] + [x for x in qs if x != q]
+                # a quarterback ruled out for this very game cannot be the assumed starter
+                rep = inj.get(t, {})
+                out = {x["n"] for x in rep.get("out", []) if x["p"] == 0} if rep.get("week") == r.week else set()
+                if qs and qs[0] in out:
+                    qs = [x for x in qs if x not in out] + [x for x in qs if x in out]
+                    if qs[0] in out:
+                        qs = [None] + qs
+            tt[t]["qbs"] = [[q or "Backup", r3(p["qb"].get(q, 0))] for q in qs]
+            if t in inj:
+                tt[t]["inj"] = inj[t]
+    fx = d[d.hs.isna() & (d.ko > NOW - pd.Timedelta(hours=4)) & d.home.isin(teams) & d.away.isin(teams)]
+    fixtures = []
+    nxt = {}
+    for r in fx.itertuples():
+        nxt.setdefault(r.home, r.Index)
+        nxt.setdefault(r.away, r.Index)
+    soon = {r.Index for r in fx.itertuples() if nxt[r.home] == nxt[r.away] == r.Index}
+    for r in fx.itertuples():
+        e = dict(ko=iso(r.ko), h=r.home, a=r.away, rest=int(r.rest))
+        if r.neutral:
+            e["n"] = 1
+        if sport == "nfl":
+            first = r.Index in soon                    # a team's next game uses its listed starter
+            e["hq"] = r.hqb if isinstance(r.hqb, str) and not first else None
+            e["aq"] = r.aqb if isinstance(r.aqb, str) and not first else None
+        fixtures.append(e)
+        if NOW < r.ko < NOW + pd.Timedelta(days=7):
+            qh = qa = None
+            if sport == "nfl":
+                qh = e["hq"] or (tt[r.home]["qbs"] or [[None]])[0][0]
+                qa = e["aq"] or (tt[r.away]["qbs"] or [[None]])[0][0]
+            hs, as_ = P.predict(p, r.home, r.away, r.rest, r.neutral, qh, qa)
+            w = P.win_prob(hs - as_, cfg["sigma"])
+            preds.append(dict(k=f"{sport}|{r.home}|{r.away}|{str(r.date)[:10]}", ko=iso(r.ko), h=r.home,
+                              a=r.away, l=sport, p=[r3(w), r3(1 - w)], s=[round(hs, 1), round(as_, 1)]))
+    for r in cur.itertuples():
+        results[f"{sport}|{r.home}|{r.away}|{str(r.date)[:10]}"] = (int(r.hs), int(r.as_))
+    log(f"  {len(cur)} results to {str(cur.date.max())[:10]}, {len(fixtures)} fixtures")
+    return dict(id=sport, mu=r3(p["mu"]), home=r3(p["home"]), rest=r3(p["rest"]), sigma=cfg["sigma"],
+                asof=str(cur.date.max())[:10], teams=tt, fixtures=fixtures)
+
+
+def main():
+    preds, results, keep = [], {}, {}
+    old = lambda f: json.load(open(f"data/{f}.json")) if os.path.exists(f"data/{f}.json") else None
+    site = dict(updated=iso(NOW), soccer=soccer(preds, results), us={})
+    prev = old("site")
+    for s in ("nfl", "nba", "nhl"):
+        try:
+            v = american(s, preds, results)
+        except Exception as e:                       # one source down must not break the site
+            log(f"  {s} failed: {e}")
+            v = prev and prev["us"].get(s)
+        if v:
+            site["us"][s] = v
+    if prev:                                         # same protection for each soccer league
+        got = {l["id"] for l in site["soccer"]["leagues"]}
+        site["soccer"]["leagues"] += [l for l in prev["soccer"]["leagues"] if l["id"] not in got]
+        order = [l[0] for l in So.LEAGUES]
+        site["soccer"]["leagues"].sort(key=lambda l: order.index(l["id"]))
+    if not site["soccer"]["leagues"]:
+        sys.exit("No soccer data at all; keeping the previous build.")
+    for h in old("history") or []:
+        keep[h["k"]] = h
+    for x in preds:                                  # refresh until kickoff, then frozen
+        if "r" not in keep.get(x["k"], {}):
+            keep[x["k"]] = x
+    for k, h in keep.items():
+        if "r" not in h and k in results:
+            h["r"] = results[k]
+    hist = sorted(keep.values(), key=lambda h: h["ko"])
+    os.makedirs("data", exist_ok=True)
+    for f, v in (("site", site), ("history", hist)):
+        json.dump(v, open(f"data/{f}.json", "w"), ensure_ascii=False, separators=(",", ":"))
+    log(f"done: {len(preds)} predictions this week, {len(hist)} in the log")
+
+
+if __name__ == "__main__":
+    main()
